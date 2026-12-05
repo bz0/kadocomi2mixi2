@@ -1,0 +1,52 @@
+name: kadocomi-to-mixi2
+
+on:
+  schedule:
+    - cron: "17 * * * *" # 毎時17分 (UTC)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "投稿せずに内容だけ表示する"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # state.json をコミットするため
+
+concurrency:
+  group: kadocomi-to-mixi2
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check updates and post
+        env:
+          KADOCOMI_EMAIL: ${{ secrets.KADOCOMI_EMAIL }}
+          KADOCOMI_PASSWORD: ${{ secrets.KADOCOMI_PASSWORD }}
+          MIXI2_CLIENT_ID: ${{ secrets.MIXI2_CLIENT_ID }}
+          MIXI2_CLIENT_SECRET: ${{ secrets.MIXI2_CLIENT_SECRET }}
+          MIXI2_TOKEN_URL: ${{ secrets.MIXI2_TOKEN_URL }}
+          MIXI2_API_ADDRESS: ${{ secrets.MIXI2_API_ADDRESS }}
+          MIXI2_AUTH_KEY: ${{ secrets.MIXI2_AUTH_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+        run: go run .
+
+      - name: Commit state
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "update state"
+            git push
+          fi
